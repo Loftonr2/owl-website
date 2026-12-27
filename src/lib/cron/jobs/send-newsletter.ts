@@ -1,3 +1,4 @@
+import { campaignBody } from "@/lib/email/campaign-footer";
 import "server-only";
 import type { JobFn } from "@/lib/cron/runner";
 import { resend, EMAIL_FROM } from "@/lib/clients/resend";
@@ -7,7 +8,7 @@ import { resolveAdminRecipients } from "@/lib/email/admin-recipients";
  * Find the next scheduled newsletter that is due, send it via Resend to active
  * subscribers, record per-recipient + summary logs, and mark it sent.
  *
- * Idempotent: only a campaign in 'scheduled' status is claimed (â 'sending' â
+ * Idempotent: only a campaign in 'scheduled' status is claimed (→ 'sending' →
  * 'sent'). A second run finds nothing to claim and skips. Missing data (no
  * campaign, no subject/body, no subscribers, no API key) degrades to a clean
  * "skipped"/zero result rather than throwing.
@@ -66,7 +67,13 @@ export const sendNewsletter: JobFn = async (db) => {
     };
   }
 
-  // Claim atomically: scheduled â sending. If 0 rows updated, someone else has it.
+  const address = process.env.OWL_POSTAL_ADDRESS?.trim();
+  const signingKey = process.env.OWL_UNSUBSCRIBE_SECRET;
+  if (!address || !signingKey || signingKey.length < 32 || !process.env.RESEND_API_KEY) {
+    return { status: "skipped", summary: "Sender address, unsubscribe signing key or mail service unavailable. No campaign claimed." };
+  }
+
+  // Claim atomically: scheduled → sending. If 0 rows updated, someone else has it.
   const { data: claimed } = await db
     .from("newsletter_campaigns")
     .update({ status: "sending" })
@@ -81,8 +88,10 @@ export const sendNewsletter: JobFn = async (db) => {
 
   const { data: subs } = await db
     .from("newsletter_subscribers")
-    .select("email")
-    .eq("status", "active");
+    .select("id,email")
+    .eq("status", "active").is("unsubscribed_at", null);
+  const ids = new Map<string,string>();
+  for (const sub of subs ?? []) ids.set(sub.email,sub.id);
   const recipients = (subs ?? [])
     .map((s: { email: string | null }) => s.email)
     .filter((e: string | null): e is string => Boolean(e));
@@ -114,7 +123,7 @@ export const sendNewsletter: JobFn = async (db) => {
           from: fromEmail,
           to,
           subject: campaign.subject as string,
-          html: campaign.html_body as string,
+          html: campaignBody(campaign.html_body as string, ids.get(to)!, address, signingKey),
         }));
         const res = await client.batch.send(payload);
         if (res.error) {
@@ -155,7 +164,7 @@ export const sendNewsletter: JobFn = async (db) => {
       .eq("id", sendLogId);
   }
 
-  // ââ Send admin summary to both required recipients âââââââââââââââââââââââââ
+  // ── Send admin summary to both required recipients ─────────────────────────
   if (process.env.RESEND_API_KEY) {
     try {
       const adminTo = resolveAdminRecipients();
@@ -164,7 +173,7 @@ export const sendNewsletter: JobFn = async (db) => {
         weekday: "long", year: "numeric", month: "long", day: "numeric",
       });
       const adminHtml = `<!DOCTYPE html><html><body style="font-family:Georgia,serif;max-width:640px;margin:0 auto;padding:32px 24px;color:#1a1a1a">
-  <h1 style="font-size:22px;color:#134e4a;margin:0 0 8px">ð¦ OWL Newsletter â Admin Summary</h1>
+  <h1 style="font-size:22px;color:#134e4a;margin:0 0 8px">🦉 OWL Newsletter — Admin Summary</h1>
   <p style="color:#6b7280;font-size:13px;margin:0 0 24px">${dateLabel}</p>
   <table style="width:100%;border-collapse:collapse;font-size:14px">
     <tr><td style="padding:8px 0;color:#6b7280">Campaign</td><td style="padding:8px 0;font-weight:600">${campaign.title}</td></tr>
@@ -172,14 +181,14 @@ export const sendNewsletter: JobFn = async (db) => {
     <tr><td style="padding:8px 0;color:#6b7280">Subscribers targeted</td><td style="padding:8px 0">${recipients.length}</td></tr>
     <tr><td style="padding:8px 0;color:#6b7280">Sent successfully</td><td style="padding:8px 0;color:${sent > 0 ? '#15803d' : '#dc2626'};font-weight:600">${sent}</td></tr>
     <tr><td style="padding:8px 0;color:#6b7280">Failed</td><td style="padding:8px 0;color:${failed > 0 ? '#dc2626' : '#6b7280'}">${failed}</td></tr>
-    <tr><td style="padding:8px 0;color:#6b7280">Send log ID</td><td style="padding:8px 0;font-family:monospace;font-size:12px">${sendLogId ?? 'â'}</td></tr>
+    <tr><td style="padding:8px 0;color:#6b7280">Send log ID</td><td style="padding:8px 0;font-family:monospace;font-size:12px">${sendLogId ?? '—'}</td></tr>
   </table>
-  <p style="margin-top:24px;font-size:12px;color:#9ca3af">Automated by send-newsletter cron job Â· Sunday ${dateLabel}</p>
+  <p style="margin-top:24px;font-size:12px;color:#9ca3af">Automated by send-newsletter cron job · Sunday ${dateLabel}</p>
 </body></html>`;
       await resend().emails.send({
         from: EMAIL_FROM.store,
         to: adminTo,
-        subject: `OWL Newsletter Sent â "${campaign.title}" (${sent}/${recipients.length} delivered)`,
+        subject: `OWL Newsletter Sent — "${campaign.title}" (${sent}/${recipients.length} delivered)`,
         html: adminHtml,
       });
     } catch {
