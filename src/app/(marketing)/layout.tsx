@@ -23,7 +23,7 @@ export default function MarketingLayout({ children }: { children: ReactNode }) {
       <ScrollProgress />
       <SiteHeader accountSlot={<AccountNav />} />
       <CartDrawer />
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         <PageFade>{children}</PageFade>
       </main>
       <SiteFooter />

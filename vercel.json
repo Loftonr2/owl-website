@@ -1,14 +1,68 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "crons": [
-    { "path": "/api/cron/publish-scheduled", "schedule": "0 16 * * *" },
-    { "path": "/api/cron/publish-scheduled", "schedule": "0 17 * * *" },
-    { "path": "/api/cron/send-newsletter", "schedule": "0 17 * * 0" },
-    { "path": "/api/cron/send-newsletter", "schedule": "0 18 * * 0" },
-    { "path": "/api/cron/executive-report", "schedule": "0 11 * * 1" },
-    { "path": "/api/cron/refresh-coupons", "schedule": "0 10 * * 3" },
-    { "path": "/api/cron/sync-affiliates", "schedule": "30 10 * * 1" },
-    { "path": "/api/cron/update-crm-metrics", "schedule": "45 10 * * 1" },
-    { "path": "/api/cron/weekly-content-digest", "schedule": "0 8 * * 0" }
+    {
+      "path": "/api/cron/publish-scheduled",
+      "schedule": "0 16 * * *"
+    },
+    {
+      "path": "/api/cron/publish-scheduled",
+      "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/cron/send-newsletter",
+      "schedule": "0 17 * * 0"
+    },
+    {
+      "path": "/api/cron/send-newsletter",
+      "schedule": "0 18 * * 0"
+    },
+    {
+      "path": "/api/cron/executive-report",
+      "schedule": "0 11 * * 1"
+    },
+    {
+      "path": "/api/cron/refresh-coupons",
+      "schedule": "0 10 * * 3"
+    },
+    {
+      "path": "/api/cron/sync-affiliates",
+      "schedule": "30 10 * * 1"
+    },
+    {
+      "path": "/api/cron/update-crm-metrics",
+      "schedule": "45 10 * * 1"
+    },
+    {
+      "path": "/api/cron/weekly-content-digest",
+      "schedule": "0 8 * * 0"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "SAMEORIGIN"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(self), microphone=(self), geolocation=(self), usb=(), serial=(), accelerometer=(self), browsing-topics=()"
+        }
+      ]
+    }
   ]
 }
