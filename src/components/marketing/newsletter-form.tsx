@@ -122,7 +122,7 @@ export function NewsletterForm({
             required
             autoComplete="email"
             placeholder="you@example.com"
-            className="flex-1 rounded-owl-btn border border-owl-mist/30 bg-white px-4 py-3 text-owl-ink placeholder:text-owl-mist/60 focus:border-owl-teal focus:outline-none focus:ring-2 focus:ring-owl-teal/30"
+            className="flex-1 rounded-owl-btn border border-owl-mist/30 bg-white px-4 py-3 text-owl-ink placeholder:text-owl-ink/80 focus:border-owl-teal focus:outline-none focus:ring-2 focus:ring-owl-teal/30"
           />
           <Button type="submit" intent="primary" disabled={pending}>
             {pending ? "Sending…" : ctaLabel}
@@ -137,7 +137,7 @@ export function NewsletterForm({
       )}
 
       <p className="text-xs text-owl-mist">
-        We&apos;ll email you weekly. No spam. Unsubscribe any time.
+        For parents, caregivers and adult supporters. Use your own email for weekly OWL updates. Please leave out children’s details.
       </p>
     </form>
   );

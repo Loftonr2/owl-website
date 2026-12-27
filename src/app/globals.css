@@ -315,3 +315,8 @@
     filter: none;
   }
 }
+
+@media (forced-colors: active) {
+  :focus-visible { outline: 3px solid Highlight !important; outline-offset: 3px; }
+  button, input, textarea, select { border: 1px solid ButtonText; }
+}
