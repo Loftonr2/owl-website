@@ -4,19 +4,8 @@ import { beehiivSubscribe } from "@/lib/clients/beehiiv";
 import { resend, EMAIL_FROM } from "@/lib/clients/resend";
 import WelcomeEmail from "@/lib/email/welcome";
 
-/**
- * POST /api/newsletter/subscribe
- * Public endpoint. Used by every signup form (homepage, footer, printable
- * gate, blog, video page, shop).
- *
- * Flow:
- *  1. Validate via zod (newsletterSubscribeSchema).
- *  2. Subscribe to Beehiiv with segment + UTM data.
- *  3. Trigger Resend Welcome email (Day 0 of 5-email sequence).
- *  4. Return { ok: true } or { error } to the caller.
- *
- * Honeypot field `hp` blocks bots silently.
- */
+import { supabaseServiceRole } from "@/lib/clients/supabase-server";
+
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
@@ -40,41 +29,37 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true });
   }
 
-  // If integrations are not configured yet (Phase 1), succeed silently.
-  // Phase 2 will make Beehiiv + Resend mandatory.
-  const beehiivConfigured = !!process.env.BEEHIIV_API_KEY && !!process.env.BEEHIIV_PUBLICATION_ID;
-  const resendConfigured = !!process.env.RESEND_API_KEY;
-
+  const { segments = [], source, utm_source, utm_medium, utm_campaign } = parsed.data;
+  const email = parsed.data.email.trim().toLowerCase();
   try {
-    if (beehiivConfigured) {
-      await beehiivSubscribe({
-        email: parsed.data.email,
-        segments: parsed.data.segments,
-        utm_source: parsed.data.utm_source,
-        utm_medium: parsed.data.utm_medium,
-        utm_campaign: parsed.data.utm_campaign,
-      });
-    }
-
-    if (resendConfigured) {
-      await resend().emails.send({
-        from: EMAIL_FROM.hello,
-        to: parsed.data.email,
-        subject: "I'm so glad you're here today.",
-        react: WelcomeEmail({}),
-      });
-    }
-
-    return NextResponse.json({
-      ok: true,
-      beehiiv: beehiivConfigured ? "sent" : "skipped (env missing)",
-      resend: resendConfigured ? "sent" : "skipped (env missing)",
+    const { data: created, error } = await supabaseServiceRole().rpc("owl_newsletter_signup", {
+      p_email: email, p_segments: segments, p_source: source,
+      p_utm: { utm_source, utm_medium, utm_campaign },
     });
-  } catch (err) {
-    console.error("[newsletter/subscribe]", err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Unknown error" },
-      { status: 500 }
-    );
+    if (error || typeof created !== "boolean") throw new Error("signup failed");
+    // Never re-send welcomes or re-enable a suppressed address on a repeat request.
+    if (!created) return NextResponse.json({ ok: true });
+  } catch {
+    console.error("OWL newsletter persistence failed");
+    return NextResponse.json({ error: "Could not save your signup. Please try again later." }, { status: 503 });
   }
+
+  // Supabase is authoritative. Provider outages must not lose a saved signup.
+  try {
+    const result = await resend().emails.send({
+      from: EMAIL_FROM.hello, to: email, subject: "I'm so glad you're here today.",
+      react: WelcomeEmail({}),
+    });
+    if (result.error) console.error("OWL welcome email rejected");
+  } catch {
+    console.error("OWL welcome email unavailable");
+  }
+  if (process.env.BEEHIIV_API_KEY && process.env.BEEHIIV_PUBLICATION_ID) {
+    try {
+      await beehiivSubscribe({ email, segments, utm_source, utm_medium, utm_campaign });
+    } catch {
+      console.error("OWL Beehiiv sync failed");
+    }
+  }
+  return NextResponse.json({ ok: true });
 }
